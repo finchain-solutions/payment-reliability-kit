@@ -122,6 +122,8 @@ class PaymentService:
             payment.move_to(Status.AUTHORISED)
         elif status == "declined":
             payment.move_to(Status.DECLINED)
+        elif status != "not_found":  # for example "pending": still nobody knows, so do not retry
+            raise PaymentError(f"{payment.id}: the PSP answered {status!r}, ask again later")
         else:  # the PSP never saw it, so a retry is safe
             payment.move_to(Status.CREATED)
             self.authorise(payment.id)

@@ -4,7 +4,7 @@ import unittest
 
 from paykit import (
     Entry, FakeProvider, IdempotencyConflict, InvalidTransition, Ledger, LedgerError,
-    PaymentService, Status, format_minor, load_settlement_csv, reconcile, to_minor,
+    PaymentError, PaymentService, Status, format_minor, load_settlement_csv, reconcile, to_minor,
 )
 
 
@@ -82,6 +82,15 @@ class PaymentTest(unittest.TestCase):
         self.assertEqual(p.status, Status.AUTHORISED)
         self.assertEqual(len(self.provider.authorisations), 1)
 
+    def test_unexpected_psp_status_is_not_retried(self):
+        p = self.service.create("k1", "10.00", "EUR")
+        self.provider.lose_next_response = True
+        self.service.authorise(p.id)
+        self.provider.get_status = lambda payment_id: "pending"
+        with self.assertRaises(PaymentError):
+            self.service.resolve(p.id)
+        self.assertEqual(p.status, Status.UNKNOWN)
+
     def test_decline(self):
         p = self.service.create("k1", "9000.00", "EUR")
         self.service.authorise(p.id)
@@ -129,6 +138,31 @@ class ReconcileTest(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as f:
                 f.write("payment_id,amount,currency\npay_000001,12.50,eur\n")
             self.assertEqual(load_settlement_csv(path), {"pay_000001": (1250, "EUR")})
+
+
+    def settle(self, *lines, encoding="utf-8"):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "report.csv")
+            with open(path, "w", encoding=encoding) as f:
+                f.write("\n".join(("payment_id,amount,currency", *lines)))
+            return load_settlement_csv(path)
+
+    def test_payment_settled_twice_is_a_mismatch(self):
+        service = PaymentService(FakeProvider())
+        p = service.create("a", "10.00", "EUR")
+        service.authorise(p.id)
+        service.capture(p.id)
+        row = f"{p.id},10.00,EUR"
+        self.assertTrue(reconcile(service.ledger, self.settle(row)).ok)
+        self.assertEqual(reconcile(service.ledger, self.settle(row, row)).amount_mismatch,
+                         [(p.id, "10.00 EUR", "20.00 EUR")])
+        service.refund(p.id)
+        self.assertTrue(reconcile(service.ledger, self.settle(row, f"{p.id},-10.00,EUR")).ok)
+        with self.assertRaises(ValueError):
+            self.settle(row, f"{p.id},10.00,USD")
+
+    def test_csv_saved_by_excel(self):
+        self.assertEqual(self.settle("p1,1.00,EUR", encoding="utf-8-sig"), {"p1": (100, "EUR")})
 
 
 if __name__ == "__main__":

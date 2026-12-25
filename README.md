@@ -1,5 +1,9 @@
 # Payment Reliability Kit
 
+[![tests](https://github.com/finchain-solutions/payment-reliability-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/finchain-solutions/payment-reliability-kit/actions/workflows/tests.yml)
+![python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)
+![license](https://img.shields.io/badge/license-MIT-green)
+
 A small, dependency-free Python library that shows how to keep a payment flow
 correct when real life happens: customers press **Pay** twice, the payment
 provider times out, and the settlement report does not match your books.
@@ -16,7 +20,7 @@ payments, fintech and blockchain engineering.
 | Request never reached the PSP | Payment stuck forever | `resolve()` sees `not_found` and retries safely with the same idempotency key |
 | Capture or refund processed twice | Money booked twice | Ledger postings are idempotent by transaction id |
 | Rounding with floats | Cents appear or disappear | Integer minor units only; floats and extra decimals are rejected |
-| PSP settles a different amount (fees, errors) | Found weeks later by accounting | Reconciliation reports mismatches, missing settlements and unknown PSP rows |
+| PSP settles a different amount, or the same payment twice | Found weeks later by accounting | Reconciliation reports mismatches, missing settlements and unknown PSP rows |
 
 ## Payment states
 
@@ -103,7 +107,7 @@ paykit/
   payments.py    payment state machine, idempotency keys, UNKNOWN handling
   reconcile.py   ledger vs PSP settlement report
 demo.py          walk-through of every failure scenario
-tests/           unit tests (run in GitHub Actions on Python 3.10–3.12)
+tests/           unit tests (run in GitHub Actions on Python 3.10–3.13)
 ```
 
 ## Scope
@@ -111,8 +115,7 @@ tests/           unit tests (run in GitHub Actions on Python 3.10–3.12)
 This is an educational reference, not a production payment system. A production
 build also needs persistent storage with transactions and row locks, an outbox for
 events, webhook signature checks, partial captures and refunds, FX, PCI DSS scope
-control and monitoring. That is the work we do for clients:
-[finchain-solutions.com](https://finchain-solutions.com).
+control and monitoring.
 
 ## License
 

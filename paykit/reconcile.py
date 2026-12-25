@@ -30,13 +30,22 @@ class ReconciliationReport:
 
 
 def load_settlement_csv(path) -> dict:
-    """Read a PSP report with columns payment_id, amount, currency."""
+    """Read a PSP report with columns payment_id, amount, currency.
+
+    Several rows for one payment are added up. A payment the PSP settled twice then shows
+    as a mismatch instead of the second row silently replacing the first, and a refund row
+    (negative amount) nets against its capture, as it does in the ledger.
+    """
     rows = {}
-    with open(path, newline="", encoding="utf-8") as f:
+    with open(path, newline="", encoding="utf-8-sig") as f:  # Excel writes a byte order mark
         for row in csv.DictReader(f):
             currency = row["currency"].strip().upper()
-            rows[row["payment_id"].strip()] = (to_minor(row["amount"], currency), currency)
-    return rows
+            pid = row["payment_id"].strip()
+            total, known = rows.get(pid, (0, currency))
+            if known != currency:
+                raise ValueError(f"{pid} was settled in both {known} and {currency}")
+            rows[pid] = (total + to_minor(row["amount"], currency), currency)
+    return {pid: entry for pid, entry in rows.items() if entry[0] != 0}
 
 
 def reconcile(ledger: Ledger, settlement: dict, account: str = "psp_receivable") -> ReconciliationReport:
